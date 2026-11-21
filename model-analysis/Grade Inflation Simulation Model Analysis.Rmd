@@ -1,0 +1,51 @@
+```{r setup}
+
+library(ggplot2)
+library(reshape2)
+
+```
+
+
+```{r load}
+
+#Load data
+gradeResults<-read.csv("model-outputs/Grade Inflation Simulation Results 20261120 1653.csv")
+
+```
+
+
+
+```{r plot}
+
+#Melt a dataframe of the results for plotting
+plotData<-melt(gradeResults,
+               id.vars=c("modelLoop","parameterSetting","quarter"))
+
+#Relabel the outcome variable
+plotData$variable<-factor(plotData$variable,labels=c("Mean Grade","Grade-Mastery Correlation"))
+
+#Relabel the parameter setting variable
+plotData$parameterSetting<-factor(plotData$parameterSetting,
+                                  labels=c("Accuracy Only",
+                                           "Accuracy and Student Upset",
+                                           "Accuracy and Inequity",
+                                           "Accuracy, Student Upset, and Inequty"))
+
+#Plot average grade and grade-mastery correlation as a function of time for each parameter setting
+resultsPlot<-ggplot(data=plotData,
+       aes(x=quarter,y=value))+
+  geom_point(alpha=.25)+
+  geom_smooth(method="gam")+
+  facet_grid(variable~parameterSetting,scale="free")+
+  geom_vline(xintercept=max(plotData$quarter)/2,linetype = "dashed")
+
+```
+
+
+
+```{r savePlot}
+
+ggsave("figures/Grade Inflation Simulation Results.tiff",resultsPlot,width=12,height=6,units="in",dpi=300)
+
+```
+
