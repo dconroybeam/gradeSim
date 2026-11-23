@@ -1,4 +1,4 @@
-facultyGenerate<-function(nFaculty,accuracy=1,upset=0,inequity=0){
+facultyGenerate<-function(nFaculty,accuracy=1,upset=0,inequity=0,policy=0){
   
   #Generate faculty with random tendency to inflate grades
   faculty<-data.frame("ID"=1:nFaculty,"inflate"=runif(nFaculty,0,1))
@@ -11,6 +11,8 @@ facultyGenerate<-function(nFaculty,accuracy=1,upset=0,inequity=0){
   
   #A weight vector to reflect the degree to which faculty utility derives from minimizing inequity in grades across calsses
   faculty$inequity<-inequity
+  
+  faculty$policy<-policy
   
   return(faculty)
 }
@@ -28,9 +30,10 @@ studentGenerate<-function(faculty,distribution="normal"){
       
       #And generate each faculty a class of students of random size n
       #whose mastery of material after education is normally distributed
+      #Plus some scalar value that reflects individual differences in faculty teaching
       rnorm(sample(c(60,100,300,700),1),
             70,
-            10)
+            10) + rnorm(1,0,5)
       
     )
   }
@@ -45,9 +48,10 @@ studentGenerate<-function(faculty,distribution="normal"){
       
       #And generate each faculty a class of students of random size n
       #whose mastery of material after education is uniformly distributed
+      #Plus some scalar value that reflects individual differences in faculty teaching
       runif(sample(c(60,100,300,700),1),
-            0,
-            100)
+            4,
+            100) + rnorm(1,0,5)
     )
   }
   
@@ -60,10 +64,11 @@ studentGenerate<-function(faculty,distribution="normal"){
     students<-lapply(1:nrow(faculty),function(x)
       
       #And generate each faculty a class of students of random size n
-      #whose mastery of material after education is left-skewed
-      100*rbeta(sample(c(60,100,300,700),1),
+      #whose mastery of material after education is left-skewed, but still centered on M = 70
+      #Plus some scalar value that reflects individual differences in faculty teaching
+      scale(rbeta(sample(c(60,100,300,700),1),
                 10,
-                1)
+                3))*10+70 + rnorm(1,0,5)
     )
   }
   
@@ -91,8 +96,11 @@ grade<-function(gradeInflate,class){
                        ifelse(observations<0,0,observations))
   
   #Generate grades according to observations of study mastery and faculty grade inflation tendency
-  #To the extent that faculty tend toward grade inflation, they base their grades less on observations of student mastery and more on draws from a random high grade distribution centered on M = 90 and SD = 10
-  grades<-(rnorm(length(observations),90,10)*as.numeric(gradeInflate)) + (observations*as.numeric(1-gradeInflate))
+  #To the extent that faculty tend toward grade inflation, 
+  #they base their grades less on observations of student mastery 
+  #and more on "completion based" assignments that students are very likely to complete,
+  #simulated by draws from a binomial distribution with 20 trials and P = .85 * 5
+  grades<-(rbinom(length(observations),20,.85)*5*as.numeric(gradeInflate)) + (observations*as.numeric(1-gradeInflate))
   
   #Constrain to 0-100
   grades<-ifelse(grades>100,100,
@@ -115,8 +123,9 @@ utility<-function(facultyInflate,facultyConcerns,facultyClass,allGrades){
   #The difference between students' grades and the next grade category, to the extent they are concerned about student upset
   #The extent to which their average grade falls below the department's average grade, multiplied across students, to the extent that they are concerned about inequity
   utility<-sqrt(sum((grades-facultyClass)^2))*facultyConcerns$accuracy+
-    sum((10*ceiling(grades/10))-grades)*facultyConcerns$upset+
-    length(grades)*max(c(0,(mean(unlist(allGrades))-mean(grades))))*facultyConcerns$inequity
+    sum(1+grades-(10*floor(grades/10)))*facultyConcerns$upset+
+    length(grades)*max(c(0,(mean(unlist(allGrades))-mean(grades))))*facultyConcerns$inequity+
+    sqrt(sum(grades-70)^2)*facultyConcerns$policy
   
   #Return utility
   return(utility)
@@ -133,7 +142,7 @@ calibrate<-function(faculty,students,allGrades){
     
     #Find the grade inflation tendency that optimizes faculty utility functions
     optimize<-optim(faculty[f,2],function(x)
-      utility(x,faculty[f,3:5],students[[f]],allGrades[-f]),
+      utility(x,faculty[f,3:6],students[[f]],allGrades[-f]),
       method="Brent",
       lower=0,
       upper=1

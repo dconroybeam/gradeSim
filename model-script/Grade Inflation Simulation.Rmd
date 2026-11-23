@@ -1,8 +1,6 @@
 ```{r setup}
 
-library(ggplot2)
-library(reshape2)
-
+#Load functions
 source("model-script/functions/Grade Inflation Functions.R")
 
 ```
@@ -15,21 +13,22 @@ source("model-script/functions/Grade Inflation Functions.R")
 modelLoops<-10
 
 #Number of "quarters" for which to run the simulation
-quarters<-20
+quarters<-30
 
 #Number of faculty to generate
 nFaculty<-50
 
-
 #Correlation between true student mastery and faculty observations
 masteryObservability<-.7
 
+#Underlying distributions of student mastery
+distributions<-c("normal","uniform","skewed")
 
 #Create a dataframe of parameter settings for faculty concerns
-concernParameters<-data.frame("p"=1:4,
-                              "accuracy"=1,
-                              "upset"=c(0,1,0,.1),
-                              "inequity"=c(0,0,1,1))
+concernParameters<-data.frame("p"=1:5,
+                              "upset"=c(0,1,0,.2,.2),
+                              "inequity"=c(0,0,1,1,1),
+                              "policy"=c(0,0,0,0,1))
 
 ```
 
@@ -38,62 +37,78 @@ concernParameters<-data.frame("p"=1:4,
 ```{r modelSetup}
 
 #Generate a blank dataframe to store grading results
-gradeResults<-data.frame("modelLoop"=rep(1:modelLoops,each=quarters),
-                        "parameterSetting"=rep(1:nrow(concernParameters),each=quarters*modelLoops),
+gradeResults<-data.frame("modelLoop"=rep(1:modelLoops,each=quarters*length(distributions)),
+                        "parameterSetting"=rep(1:nrow(concernParameters),each=quarters*modelLoops*length(distributions)),
+                        "distribution"=rep(distributions,each=quarters),
                         "quarter"=1:quarters,
-                         "meanGrade"=0,
-                         "masteryCor"=0)
+                        "meanGrade"=0,
+                        "aPercent"=0, 
+                        "masteryCor"=0)
 
 #Loop through model loops
 for(m in 1:modelLoops) {
   
-  #Loop through parameter settings
-  for (p in 1:nrow(concernParameters)) {
+  #Loop through distributions of student mastery
+  for(d in distributions){
     
-    #Generate faculty
-    faculty <- facultyGenerate(nFaculty)
-    
-    #Generate classes of students for each faculty
-    students <- studentGenerate(faculty)
-    
-    
-    #Initial calibration:
-    
-    #Generate course grades according to current faculty properties
-    courseGrades <- lapply(1:nrow(faculty), function(x)
-      grade(faculty[x, 2], students[[x]]))
-    
-    #Have faculty recalibrate their grade inflation tendencies
-    faculty <- calibrate(faculty, students, courseGrades)
-    
-    #Loop through quarters
-    for (q in 1:quarters) {
+    #Loop through parameter settings
+    for (p in 1:nrow(concernParameters)) {
       
-      #After a certain number of quarters, change faculty concerns
-      if (q > quarters/2) {
-        faculty$accuracy <- concernParameters$accuracy[p]
-        faculty$upset <- rbinom(nrow(faculty), 1, concernParameters$upset[p])
-        faculty$inequity <- concernParameters$inequity[p]
-      }
+      #Generate faculty
+      faculty <- facultyGenerate(nFaculty)
+      
+      #Generate classes of students for each faculty
+      students <- studentGenerate(faculty,distribution = d)
+      
+      #Initial calibration:
       
       #Generate course grades according to current faculty properties
       courseGrades <- lapply(1:nrow(faculty), function(x)
         grade(faculty[x, 2], students[[x]]))
       
-      #Have faculty recalibrate their grade inflation tendencies
+      #Have faculty calibrate their grade inflation tendencies
       faculty <- calibrate(faculty, students, courseGrades)
       
-      #Store the mean grade given and the correlation between grade and true mastery
-      gradeResults$meanGrade[gradeResults$modelLoop == m &
-                               gradeResults$parameterSetting == p &
-                               gradeResults$quarter == q] <- mean(unlist(courseGrades))
-      gradeResults$masteryCor[gradeResults$modelLoop == m &
-                                gradeResults$parameterSetting == p &
-                                gradeResults$quarter == q] <- cor(unlist(courseGrades), unlist(students))
+      #Loop through quarters
+      for (q in 1:quarters) {
+        
+        #After half of quarters have progressed, change faculty concerns
+        if (q == floor(quarters/2)+1) {
+          faculty$upset[sample(1:nrow(faculty),floor(concernParameters$upset[p]*nrow(faculty)))]<-1
+          faculty$inequity[sample(1:nrow(faculty),floor(concernParameters$inequity[p]*nrow(faculty)))]<-1
+          faculty$policy[sample(1:nrow(faculty),floor(concernParameters$policy[p]*nrow(faculty)))]<-1
+        }
+        
+        #Generate course grades according to current faculty properties
+        courseGrades <- lapply(1:nrow(faculty), function(x)
+          grade(faculty[x, 2], students[[x]]))
+        
+        #Have faculty recalibrate their grade inflation tendencies
+        faculty <- calibrate(faculty, students, courseGrades)
+        
+        #Store the mean grade given and the correlation between grade and true mastery
+        gradeResults$meanGrade[gradeResults$modelLoop == m &
+                                 gradeResults$parameterSetting == p &
+                                 gradeResults$quarter == q &
+                                 gradeResults$distribution == d] <- mean(unlist(courseGrades))
+        gradeResults$aPercent[gradeResults$modelLoop == m &
+                                 gradeResults$parameterSetting == p &
+                                 gradeResults$quarter == q &
+                                 gradeResults$distribution == d] <- mean(unlist(courseGrades)>90)
+        gradeResults$masteryCor[gradeResults$modelLoop == m &
+                                  gradeResults$parameterSetting == p &
+                                  gradeResults$quarter == q &
+                                 gradeResults$distribution == d] <- cor(unlist(courseGrades), unlist(students))
+      }
     }
   }
 }
 
+```
+
+
+
+```{r saveData}
 
 #Create a unique filename
 path <- "model-outputs/Grade Inflation Simulation Results "

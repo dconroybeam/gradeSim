@@ -1,5 +1,6 @@
 ```{r setup}
 
+#Load packages
 library(ggplot2)
 library(reshape2)
 
@@ -8,8 +9,13 @@ library(reshape2)
 
 ```{r load}
 
-#Load data
-gradeResults<-read.csv("model-outputs/Grade Inflation Simulation Results 20261120 1653.csv")
+#List all files (in case there are multiple)
+resultFiles<-sort(list.files(path="model-outputs/",
+                        pattern="Grade Inflation Simulation Results",
+                        full.names=T))
+
+#Load only the most recent data file
+gradeResults<-read.csv(tail(resultFiles,1))
 
 ```
 
@@ -19,20 +25,43 @@ gradeResults<-read.csv("model-outputs/Grade Inflation Simulation Results 2026112
 
 #Melt a dataframe of the results for plotting
 plotData<-melt(gradeResults,
-               id.vars=c("modelLoop","parameterSetting","quarter"))
+               id.vars=c("modelLoop","parameterSetting","quarter","distribution"))
 
 #Relabel the outcome variable
-plotData$variable<-factor(plotData$variable,labels=c("Mean Grade","Grade-Mastery Correlation"))
+plotData$variable<-factor(plotData$variable,labels=c("Mean Grade","A Percent","Grade-Mastery Correlation"))
 
 #Relabel the parameter setting variable
 plotData$parameterSetting<-factor(plotData$parameterSetting,
                                   labels=c("Accuracy Only",
                                            "Accuracy and Student Upset",
                                            "Accuracy and Inequity",
-                                           "Accuracy, Student Upset, and Inequty"))
+                                           "Accuracy, Student Upset, and Inequity",
+                                           "Accuracy, Upset, Inequity + Policy"))
 
 #Plot average grade and grade-mastery correlation as a function of time for each parameter setting
-resultsPlot<-ggplot(data=plotData,
+#For the model runs in which underlying mastery was normally distributed
+resultsPlotNormal<-ggplot(data=plotData[plotData$distribution=="normal",],
+       aes(x=quarter,y=value))+
+  geom_point(alpha=.25)+
+  geom_smooth(method="gam")+
+  facet_grid(variable~parameterSetting,scale="free")+
+  geom_vline(xintercept=max(plotData$quarter)/2,linetype = "dashed")
+
+
+
+#Plot average grade and grade-mastery correlation as a function of time for each parameter setting
+#For the model runs in which underlying mastery was uniformly distributed
+resultsPlotUniform<-ggplot(data=plotData[plotData$distribution=="uniform",],
+       aes(x=quarter,y=value))+
+  geom_point(alpha=.25)+
+  geom_smooth(method="gam")+
+  facet_grid(variable~parameterSetting,scale="free")+
+  geom_vline(xintercept=max(plotData$quarter)/2,linetype = "dashed")
+
+
+#Plot average grade and grade-mastery correlation as a function of time for each parameter setting
+#For the model runs in which underlying mastery was left-skewed
+resultsPlotSkewed<-ggplot(data=plotData[plotData$distribution=="skewed",],
        aes(x=quarter,y=value))+
   geom_point(alpha=.25)+
   geom_smooth(method="gam")+
@@ -45,7 +74,10 @@ resultsPlot<-ggplot(data=plotData,
 
 ```{r savePlot}
 
-ggsave("figures/Grade Inflation Simulation Results.tiff",resultsPlot,width=12,height=6,units="in",dpi=300)
+#Save figures
+ggsave("figures/Grade Inflation Simulation Results (Normal).tiff",resultsPlotNormal,width=12,height=6,units="in",dpi=300)
+ggsave("figures/Grade Inflation Simulation Results (Uniform).tiff",resultsPlotNormal,width=12,height=6,units="in",dpi=300)
+ggsave("figures/Grade Inflation Simulation Results (Skewed).tiff",resultsPlotNormal,width=12,height=6,units="in",dpi=300)
 
 ```
 
