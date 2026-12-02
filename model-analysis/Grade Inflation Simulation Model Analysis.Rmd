@@ -17,6 +17,8 @@ resultFiles<-sort(list.files(path="model-outputs/",
 #Load only the most recent data file
 gradeResults<-read.csv(tail(resultFiles,1))
 
+#Just remove aPercent because it's redundant and more likely to be confusing than helpful
+gradeResults<-gradeResults[,-6]
 ```
 
 
@@ -28,15 +30,15 @@ plotData<-melt(gradeResults,
                id.vars=c("modelLoop","parameterSetting","quarter","distribution"))
 
 #Relabel the outcome variable
-plotData$variable<-factor(plotData$variable,labels=c("Mean Grade","A Percent","Grade-Mastery Correlation"))
+plotData$variable<-factor(plotData$variable,labels=c("Mean Grade","Grade-Mastery\n Correlation"))
 
 #Relabel the parameter setting variable
 plotData$parameterSetting<-factor(plotData$parameterSetting,
                                   labels=c("Accuracy Only",
-                                           "Accuracy and Student Upset",
-                                           "Accuracy and Inequity",
-                                           "Accuracy, Student Upset, and Inequity",
-                                           "Accuracy, Upset, Inequity + Policy"))
+                                           "Accuracy and\n Student Upset",
+                                           "Accuracy and\n Inequity",
+                                           "Accuracy, \nStudent Upset,\n and Inequity",
+                                           "Accuracy, \nUpset, \nInequity + Policy"))
 
 #Plot average grade and grade-mastery correlation as a function of time for each parameter setting
 #For the model runs in which underlying mastery was normally distributed
@@ -45,7 +47,9 @@ resultsPlotNormal<-ggplot(data=plotData[plotData$distribution=="normal",],
   geom_point(alpha=.25)+
   geom_smooth(method="gam")+
   facet_grid(variable~parameterSetting,scale="free")+
-  geom_vline(xintercept=max(plotData$quarter)/2,linetype = "dashed")
+  geom_vline(xintercept=max(plotData$quarter)/2,linetype = "dashed")+
+  theme_gray(base_size=17)+
+  labs(x="Quarter",y="Value")
 
 
 
